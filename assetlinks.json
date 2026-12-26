@@ -1,0 +1,1 @@
+[{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "br.jogo.bingotres", "sha256_cert_fingerprints": ["4B:EA:DB:85:4B:2E:13:BC:B6:D6:13:C9:9A:15:A0:16:21:48:0D:6C:6E:AB:4C:B3:61:8E:2D:D0:19:36:AA:56"]}}]
