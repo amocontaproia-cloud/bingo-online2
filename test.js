@@ -57,3 +57,32 @@ for (const speed of [2,3,5,8]) for (const count of [-1,0,1,5,9]) {
  assert(p.key);const r=g.request({op:'start',key:h.key});assert.equal(r.players.filter(x=>x.bot).length,8);
 }
 console.log('OK: private rooms, NPC limits, permissions, 4 speeds, all 3 prizes, rematch, old client');
+
+// Compatibility with the actual Bingo 4.0 APK: bots are selected at create,
+// must be returned in the lobby immediately, and never get auto-filled at start.
+{
+ let now=1000;const g=engine(()=>now);
+ const create=(name,bots)=>g.request({op:'create',name,bots,speed:2});
+ const act=(op,p,other={})=>g.request({op,key:p.key,round:p.round,stage:p.wins.length,...other});
+ let a=create('Anfitriã',3);assert.equal(a.players.filter(p=>p.bot).length,3);
+ assert.equal(a.npcCount,undefined);
+ let b=g.request({op:'join',pin:a.pin,name:'Convidado'});assert.equal(b.players.length,5);
+ assert.equal(act('start',b).phase,'lobby');
+ assert.equal(act('kick',b,{index:1,target:b.players[1].name}).players.length,5);
+ a=act('start',a);b=act('state',b);assert.equal(a.players.length,5);
+ assert.deepEqual(a.drawn,b.drawn);assert.notDeepEqual(a.card,b.card);
+ for(let i=0;i<100&&a.phase!=='end';i++){
+  now+=3200;a=act('state',a);if(a.phase==='prize')a=act('continue',a);
+ }
+ assert.equal(a.wins.length,3);assert(a.wins.every(w=>a.players.some(p=>p.bot&&p.name===w)));
+ a=act('lobby',a);assert.equal(a.players.filter(p=>p.bot).length,3);
+ assert.equal(act('start',create('Zero',0)).players.length,1);
+ const full=create('Cheia',9);assert.equal(full.players.length,10);
+ assert(g.request({op:'join',pin:full.pin,name:'Extra'}).error);
+ assert.equal(act('kick',full,{index:1,target:full.players[1].name}).players.length,9);
+ assert.equal(g.request({op:'join',pin:full.pin,name:'Extra'}).players.length,10);
+ assert.equal(create('Antigo',undefined).players.length,1);
+ assert.equal(create('Malformado','3').players.length,1);
+ assert.equal(create('Limite',200).players.length,10);
+}
+console.log('OK: exact 4.0 APK bots field, immediate lobby NPCs, zero bots, host, full room, rematch, shared draw and prizes');

@@ -29,7 +29,7 @@ function bingoEngine(clock=Date.now){
   reactBots(r,t)
  }
  function start(r,t){
-  if(!r.quick)fill(r,r.npcCount===-1?10:Math.min(10,r.players.length+r.npcCount));
+  if(!r.quick&&!r.botsInLobby)fill(r,r.npcCount===-1?10:Math.min(10,r.players.length+r.npcCount));
   r.round++;r.phase='play';r.deck=shuffle(arr(75).map(i=>i+1));r.drawn=[];r.wins=[];r.at=[];
   for(let p of r.players){p.card=card();p.marked=p.card.map(n=>!n)}
   draw(r,t)
@@ -66,14 +66,16 @@ function bingoEngine(clock=Date.now){
     if(!r){
      sweep();if(rooms.size>=300)return {error:'Servidor cheio.'};
      let pin;do{pin=String(100000+rand(900000))}while(rooms.has(pin));
-     r={pin,rid:token(),quick:op==='quick',npcCount:validNpcCount(q.npcCount)?q.npcCount:-1,speed:op==='quick'?5:[2,3,5,8].includes(q.speed)?q.speed:5,players:[],phase:'lobby',due:t+7800,round:0,chat:[],id:0,lastEmoji:0,wins:[],drawn:[],at:[]};rooms.set(pin,r)
+     r={pin,rid:token(),quick:op==='quick',botsInLobby:op==='create'&&Number.isInteger(q.bots),npcCount:validNpcCount(q.npcCount)?q.npcCount:-1,speed:op==='quick'?5:[2,3,5,8].includes(q.speed)?q.speed:5,players:[],phase:'lobby',due:t+7800,round:0,chat:[],id:0,lastEmoji:0,wins:[],drawn:[],at:[]};rooms.set(pin,r)
     }
    }
    if(r.players.length>=10)return {error:'A sala lotou.'};
    if(r.players.some(x=>x.name.toLowerCase()===name.toLowerCase())){
     if(!r.quick)return {error:'Este apelido já está em uso.'};name=name.slice(0,12)+'#'+r.players.length
    }
-   p=add(r,name)
+   p=add(r,name);
+   // APK 4.0 sends 'bots' and expects them in the create response.
+   if(op==='create'&&r.botsInLobby)fill(r,1+Math.max(0,Math.min(9,q.bots)))
   }
   if(!r||!p)return {gone:true,error:'Sala encerrada.'};
   r.last=p.last=t;tick(r,t);
@@ -88,13 +90,13 @@ function bingoEngine(clock=Date.now){
   }
   if(host){
    if(op==='kick'&&r.phase==='lobby'&&Number.isInteger(q.index)&&q.index>0&&r.players[q.index]?.name===q.target)seats.delete(r.players.splice(q.index,1)[0].key);
-   if(op==='npcs'&&r.phase==='lobby'){
+   if(op==='npcs'&&r.phase==='lobby'&&!r.botsInLobby){
     if(validNpcCount(q.count))r.npcCount=q.count;else note='Escolha de 0 a 9 NPCs ou automático.';
    }
    if(op==='start'&&r.phase==='lobby')start(r,t);
    if(op==='pause'&&r.phase==='play')r.phase='paused';
    if(op==='continue'&&['paused','prize'].includes(r.phase)){r.phase='play';r.due=t+r.speed*1000;reactBots(r,t)}
-   if(op==='lobby'&&r.phase==='end'){r.players=r.players.filter(x=>!x.bot);r.phase='lobby'}
+   if(op==='lobby'&&r.phase==='end'){if(!r.botsInLobby)r.players=r.players.filter(x=>!x.bot);r.phase='lobby'}
   }
   if(r.phase==='play'&&q.round===r.round){
    if(op==='mark'&&Number.isInteger(q.i)&&q.i>=0&&q.i<25&&r.drawn.includes(p.card[q.i]))p.marked[q.i]=true;
@@ -103,7 +105,7 @@ function bingoEngine(clock=Date.now){
     else{if(!r.claims.includes(p))r.claims.push(p);note='Bingo registrado! Aguarde o fim da bola.';tick(r,t)}
    }
   }
-  return JSON.parse(JSON.stringify({key:p.key,host,name:p.name,note,pin:r.pin,rid:r.rid,phase:r.phase,quick:r.quick,npcCount:r.npcCount,round:r.round,remaining:Math.max(0,r.due-t),speed:r.speed,players:r.players.map(x=>({name:x.name,online:x.bot||t-x.last<9000,avatar:x.avatar,bio:x.bio,bot:x.bot})),drawn:r.drawn,card:p.card,marked:p.marked,wins:r.wins,at:r.at,chat:r.chat}))
+  return JSON.parse(JSON.stringify({key:p.key,host,name:p.name,note,pin:r.pin,rid:r.rid,phase:r.phase,quick:r.quick,npcCount:r.botsInLobby?undefined:r.npcCount,round:r.round,remaining:Math.max(0,r.due-t),speed:r.speed,players:r.players.map(x=>({name:x.name,online:x.bot||t-x.last<9000,avatar:x.avatar,bio:x.bio,bot:x.bot})),drawn:r.drawn,card:p.card,marked:p.marked,wins:r.wins,at:r.at,chat:r.chat}))
  }
  return {request,card,shuffle,ready,sweep}
 }

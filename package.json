@@ -1,1 +1,1 @@
-{"name":"bingo-online2","version":"3.1.0","engines":{"node":">=22"},"scripts":{"start":"node server.js","test":"node test.js"}}
+{"name":"bingo-online2","version":"3.1.1","engines":{"node":">=22"},"scripts":{"start":"node server.js","test":"node test.js"}}
