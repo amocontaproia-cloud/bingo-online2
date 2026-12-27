@@ -265,6 +265,10 @@ p{color:#e8dfff;margin:8px 0 14px;line-height:1.45;font-size:15px}
 #msg{position:fixed;z-index:6;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;background:#270b4e;color:#ffe9a0;text-align:center;padding:12px 16px;border:1px solid #8b6acb;border-radius:16px;pointer-events:none}
 #room span{display:none}
 #network .action:disabled{opacity:.65}
+#network .npc-settings{display:grid;width:100%;gap:4px;text-align:left;background:#190c4980;padding:10px 14px;border-radius:14px;font-size:14px}
+#network .npc-settings label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#network .npc-settings select{max-width:58%;background:#fffaff;color:#32205b;border:none;border-radius:10px;font:inherit;font-weight:700;padding:8px 9px}
+#network .npc-settings small{color:#ddccff;font-size:12px}
 #sheet .setting span:last-child{color:#ffed9b;overflow-wrap:anywhere;text-align:right}
 #sheet h2{overflow-wrap:anywhere}
 #findRooms{height:55px;font-size:18px}
@@ -3294,6 +3298,20 @@ function guestBack(){
  if(state){askLeave();return true}
  return false;
 }
+function privateNpcSettings(){
+ if(mode!=='online'||state.quick||!Number.isInteger(state.npcCount))return;
+ let box=$('npcSettings');
+ if(!box){
+  box=document.createElement('div');box.className='npc-settings';box.id='npcSettings';
+  box.innerHTML=isHost?'<label>Jogadores virtuais<select id="npcCount" aria-label="Quantidade de NPCs"><option value="-1">Automático</option>'+Array.from({length:10},(_,i)=>'<option value="'+i+'">'+(i===0?'Sem NPCs':i+' NPC'+(i===1?'':'s'))+'</option>').join('')+'</select></label><small id="npcHint"></small>':'<small id="npcHint"></small>';
+  $('roster').after(box);
+  if(isHost)$('npcCount').onchange=()=>send('npcs',{count:Number($('npcCount').value)});
+ }
+ const available=Math.max(0,10-state.players.filter(p=>!p.bot).length);
+ const planned=state.npcCount===-1?available:Math.min(state.npcCount,available);
+ if(isHost&&$('npcCount').value!==String(state.npcCount))$('npcCount').value=String(state.npcCount);
+ $('npcHint').textContent=planned?planned+' NPC'+(planned===1?'':'s')+' ao iniciar · amigos têm prioridade.':'A partida terá apenas jogadores reais.';
+}
 function lobby(prev){
  if(prev?.phase!=='lobby'){
   netPage();$('mini').removeAttribute('hidden');
@@ -3312,9 +3330,10 @@ function lobby(prev){
   net.querySelector('p').textContent='Começa em '+Math.ceil(state.remaining/1000)+' s';
  }
  if(panel==='inv'&&JSON.stringify(prev?.urls)!==JSON.stringify(state.urls))invite();
+ privateNpcSettings();
  if(prev?.phase==='lobby'&&JSON.stringify(prev.players)===JSON.stringify(state.players))return;
  $('total').textContent='Jogadores • '+state.players.length+'/10';
- $('roster').innerHTML=state.players.map((p,i)=>'<div style="animation-delay:'+i*40+'ms">'+pic(p.avatar)+'<i class="'+(p.online?'':'away')+'"></i>'+esc(p.name)+'<small>'+(!p.online?'Ausente':p.name===state.name?'Você':p.bot?esc(p.bio):!state.quick&&i===0?'Anfitrião':'Conectado')+'</small>'+(isHost&&i>0?'<button data-drop="'+i+'" aria-label="Remover jogador">'+icon('x')+'</button>':'')+'</div>').join('');
+ $('roster').innerHTML=state.players.map((p,i)=>'<div style="animation-delay:'+i*40+'ms">'+pic(p.avatar)+'<i class="'+(p.online?'':'away')+'"></i>'+esc(p.name)+'<small>'+(!p.online?'Ausente':p.name===state.name?'Você':p.bot?(state.quick?esc(p.bio):'NPC'):!state.quick&&i===0?'Anfitrião':'Conectado')+'</small>'+(isHost&&i>0?'<button data-drop="'+i+'" aria-label="Remover jogador">'+icon('x')+'</button>':'')+'</div>').join('');
  $('roster').querySelectorAll('[data-drop]').forEach(b=>b.onclick=()=>send('kick',{index:+b.dataset.drop,target:state.players[+b.dataset.drop].name}));
 }
 function netDialog(){

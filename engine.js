@@ -12,18 +12,24 @@ function bingoEngine(clock=Date.now){
   const p={name,key:token(),bot,last:clock(),avatar:pick(arr(16).filter(i=>!r.players.some(x=>x.avatar===i))),bio:bot?(18+rand(61))+' · '+pick('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ')):'',tone:rand(5)};
   r.players.push(p);if(!bot)seats.set(p.key,{r,p});return p
  }
- function fill(r){
-  while(r.players.length<10){
+ function fill(r,target=10){
+  while(r.players.length<target){
    let name=pick('Aline Dani Zeca Marcia Pedro Caio Mia Jota Luana Nina André Zé Bia Marcos Dora Ju Tati Chico Bruno Ana Duda Léo Nanda Vini Nando Iza Gui Lú Rafa'.split(' '))+pick(['_'+rand(100),' Silva',' Lima',' Santos',' Costa','_'+pick(['RJ','SP','PE','AL','BA','RS']),String(rand(1000))]);
    if(!r.players.some(x=>x.name===name))add(r,name,true)
   }
  }
  function speak(r,p,msg){r.chat.push({id:++r.id,name:p.name,msg,avatar:p.avatar,bot:p.bot});if(r.chat.length>35)r.chat.shift()}
+ const validNpcCount=n=>Number.isInteger(n)&&n>=-1&&n<=9;
+ function reactBots(r,t){
+  const window=Math.min(1900,r.speed*1000-800);
+  for(const p of r.players)if(p.bot)p.react=t+600+rand(window);
+ }
  function draw(r,t){
   r.drawn.push(r.deck.pop());r.due=t+r.speed*1000;r.claims=[];
-  for(const p of r.players)if(p.bot)p.react=t+800+rand(2200)
+  reactBots(r,t)
  }
  function start(r,t){
+  if(!r.quick)fill(r,r.npcCount===-1?10:Math.min(10,r.players.length+r.npcCount));
   r.round++;r.phase='play';r.deck=shuffle(arr(75).map(i=>i+1));r.drawn=[];r.wins=[];r.at=[];
   for(let p of r.players){p.card=card();p.marked=p.card.map(n=>!n)}
   draw(r,t)
@@ -33,7 +39,7 @@ function bingoEngine(clock=Date.now){
    if(t>=r.due-2800)fill(r);
    if(t>=r.due)start(r,t);return
   }
-  if(r.quick&&r.phase==='prize'&&t>=r.due){r.phase='play';r.due=t+3500;for(let p of r.players)if(p.bot)p.react=t+1000+rand(1900)}
+  if(r.quick&&r.phase==='prize'&&t>=r.due){r.phase='play';r.due=t+3500;reactBots(r,t)}
   if(r.phase!=='play')return;
   for(let p of r.players)if(p.bot&&p.react<=t){
    p.react=Infinity;p.marked=p.card.map(n=>!n||r.drawn.includes(n));
@@ -60,7 +66,7 @@ function bingoEngine(clock=Date.now){
     if(!r){
      sweep();if(rooms.size>=300)return {error:'Servidor cheio.'};
      let pin;do{pin=String(100000+rand(900000))}while(rooms.has(pin));
-     r={pin,rid:token(),quick:op==='quick',speed:op==='quick'?5:[2,3,5,8].includes(q.speed)?q.speed:5,players:[],phase:'lobby',due:t+7800,round:0,chat:[],id:0,lastEmoji:0,wins:[],drawn:[],at:[]};rooms.set(pin,r)
+     r={pin,rid:token(),quick:op==='quick',npcCount:validNpcCount(q.npcCount)?q.npcCount:-1,speed:op==='quick'?5:[2,3,5,8].includes(q.speed)?q.speed:5,players:[],phase:'lobby',due:t+7800,round:0,chat:[],id:0,lastEmoji:0,wins:[],drawn:[],at:[]};rooms.set(pin,r)
     }
    }
    if(r.players.length>=10)return {error:'A sala lotou.'};
@@ -82,10 +88,13 @@ function bingoEngine(clock=Date.now){
   }
   if(host){
    if(op==='kick'&&r.phase==='lobby'&&Number.isInteger(q.index)&&q.index>0&&r.players[q.index]?.name===q.target)seats.delete(r.players.splice(q.index,1)[0].key);
+   if(op==='npcs'&&r.phase==='lobby'){
+    if(validNpcCount(q.count))r.npcCount=q.count;else note='Escolha de 0 a 9 NPCs ou automático.';
+   }
    if(op==='start'&&r.phase==='lobby')start(r,t);
    if(op==='pause'&&r.phase==='play')r.phase='paused';
-   if(op==='continue'&&['paused','prize'].includes(r.phase)){r.phase='play';r.due=t+r.speed*1000}
-   if(op==='lobby'&&r.phase==='end')r.phase='lobby'
+   if(op==='continue'&&['paused','prize'].includes(r.phase)){r.phase='play';r.due=t+r.speed*1000;reactBots(r,t)}
+   if(op==='lobby'&&r.phase==='end'){r.players=r.players.filter(x=>!x.bot);r.phase='lobby'}
   }
   if(r.phase==='play'&&q.round===r.round){
    if(op==='mark'&&Number.isInteger(q.i)&&q.i>=0&&q.i<25&&r.drawn.includes(p.card[q.i]))p.marked[q.i]=true;
@@ -94,7 +103,7 @@ function bingoEngine(clock=Date.now){
     else{if(!r.claims.includes(p))r.claims.push(p);note='Bingo registrado! Aguarde o fim da bola.';tick(r,t)}
    }
   }
-  return JSON.parse(JSON.stringify({key:p.key,host,name:p.name,note,pin:r.pin,rid:r.rid,phase:r.phase,quick:r.quick,round:r.round,remaining:Math.max(0,r.due-t),speed:r.speed,players:r.players.map(x=>({name:x.name,online:x.bot||t-x.last<9000,avatar:x.avatar,bio:x.bio,bot:x.bot})),drawn:r.drawn,card:p.card,marked:p.marked,wins:r.wins,at:r.at,chat:r.chat}))
+  return JSON.parse(JSON.stringify({key:p.key,host,name:p.name,note,pin:r.pin,rid:r.rid,phase:r.phase,quick:r.quick,npcCount:r.npcCount,round:r.round,remaining:Math.max(0,r.due-t),speed:r.speed,players:r.players.map(x=>({name:x.name,online:x.bot||t-x.last<9000,avatar:x.avatar,bio:x.bio,bot:x.bot})),drawn:r.drawn,card:p.card,marked:p.marked,wins:r.wins,at:r.at,chat:r.chat}))
  }
  return {request,card,shuffle,ready,sweep}
 }
